@@ -44,13 +44,20 @@ data class SearchResultItem(
     val documentName: String,
     val chunkIndex: Int,
     val text: String,
-    val score: Double
+    val score: Double,
+    // Метаданные реранкинга (опционально)
+    val adjustedScore: Double? = null,
+    val keywordMatches: Int? = null,
+    val isCodeRelevant: Boolean? = null
 )
 
 @Serializable
 data class SearchResponse(
     val query: String,
-    val results: List<SearchResultItem>
+    val results: List<SearchResultItem>,
+    // Метаданные обработки (опционально, если включен реранкинг или фильтрация)
+    val totalCandidates: Int? = null,
+    val filteredCount: Int? = null
 )
 
 @Serializable

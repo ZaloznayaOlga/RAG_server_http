@@ -39,6 +39,8 @@ utils/   Ollama API
 - `EmbeddingService` — генерация эмбеддингов через Ktor HTTP Client → Ollama `/api/embeddings`
 - `IndexService` — CRUD операции над `document_index.json`, потокобезопасность через `Mutex`
 - `SearchService` — поиск по косинусному сходству между эмбеддингами
+- `ConfigService` — runtime-управление конфигурацией реранкера (`rerank_config.json`)
+- `RerankService` — реранкинг и фильтрация результатов поиска
 
 **Утилиты:**
 - `TextChunker` — разбивка текста на чанки (500 символов, 50 overlap) с учётом границ предложений
@@ -52,7 +54,10 @@ utils/   Ollama API
 | GET | `/api/documents` | Список документов |
 | DELETE | `/api/documents/{name}` | Удалить документ |
 | DELETE | `/api/documents` | Очистить индекс |
-| POST | `/api/search` | Поиск (query, topK) |
+| POST | `/api/search` | Поиск (query, topK) — обработка по глобальной конфигурации |
+| GET | `/api/config/rerank` | Получить настройки реранкера |
+| PUT | `/api/config/rerank` | Обновить настройки реранкера |
+| POST | `/api/config/rerank/reset` | Сброс настроек к умолчаниям |
 | GET | `/api/health` | Статус сервера и Ollama |
 
 ## Configuration
@@ -63,10 +68,27 @@ utils/   Ollama API
 - `OLLAMA_URL` = "http://localhost:11434"
 - `EMBEDDING_MODEL` = "nomic-embed-text"
 - `INDEX_FILE` = "document_index.json"
+- `RERANK_CONFIG_FILE` = "rerank_config.json"
 
 Параметры чанкинга в `TextChunker.kt`:
 - `DEFAULT_CHUNK_SIZE` = 500
 - `DEFAULT_CHUNK_OVERLAP` = 50
+
+Параметры обработки результатов (runtime, через `/api/config/rerank`):
+
+**Реранкинг (переупорядочивание):**
+- `rerankingEnabled` — вкл/выкл реранкинг (default: false)
+- `keywordMatchingEnabled` — бустинг за ключевые слова (default: false)
+- `keywordBoostFactor` — бонус за совпадение (default: 0.1)
+- `codeRelevanceEnabled` — бустинг для кода (default: false)
+- `codeBoostFactor` — бонус за код (default: 0.15)
+
+**Фильтрация (отсеивание):**
+- `filteringEnabled` — вкл/выкл фильтрацию (default: false)
+- `minScore` — минимальный порог схожести 0-1 (default: 0.0)
+- `minTextLength` / `maxTextLength` — по длине текста
+- `minKeywordMatches` — минимум совпадений ключевых слов
+- `maxResults` — лимит результатов (default: 10)
 
 ## Key Files
 
@@ -75,6 +97,7 @@ utils/   Ollama API
 - `src/main/kotlin/org/example/services/` — бизнес-логика
 - `src/main/kotlin/org/example/models/` — data classes для API и домена
 - `document_index.json` — персистентный индекс эмбеддингов (gitignored)
+- `rerank_config.json` — конфигурация реранкера (gitignored, runtime-editable)
 
 ## Language
 

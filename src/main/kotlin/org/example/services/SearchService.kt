@@ -34,6 +34,35 @@ class SearchService(
     }
 
     /**
+     * Расширенный поиск с большим количеством кандидатов для реранкинга.
+     * Возвращает пару: список результатов и общее количество чанков.
+     */
+    suspend fun advancedSearch(query: String, topK: Int = 5): Pair<List<SearchResultItem>, Int> {
+        val chunks = indexService.getAllChunks()
+        if (chunks.isEmpty()) return Pair(emptyList(), 0)
+
+        val queryEmbedding = embeddingService.generateEmbedding(query)
+
+        // Берем больше кандидатов для реранкинга (в 3 раза больше topK, минимум 20)
+        val candidateCount = (topK * 3).coerceAtLeast(20)
+
+        val results = chunks
+            .map { chunk ->
+                val score = cosineSimilarity(queryEmbedding, chunk.embedding)
+                SearchResultItem(
+                    documentName = chunk.documentName,
+                    chunkIndex = chunk.chunkIndex,
+                    text = chunk.text,
+                    score = score
+                )
+            }
+            .sortedByDescending { it.score }
+            .take(candidateCount)
+
+        return Pair(results, chunks.size)
+    }
+
+    /**
      * Вычисление косинусного сходства между двумя векторами
      */
     private fun cosineSimilarity(a: List<Double>, b: List<Double>): Double {

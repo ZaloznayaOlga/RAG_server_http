@@ -15,7 +15,9 @@ import org.example.utils.TextExtractor
 fun Route.documentRoutes(
     indexService: IndexService,
     embeddingService: EmbeddingService,
-    searchService: SearchService
+    searchService: SearchService,
+    configService: ConfigService,
+    rerankService: RerankService
 ) {
     route("/api") {
 
@@ -144,7 +146,7 @@ fun Route.documentRoutes(
             )
         }
 
-        // POST /api/search - поиск
+        // POST /api/search - поиск (с реранкингом/фильтрацией по глобальной конфигурации)
         post("/search") {
             try {
                 val request = call.receive<SearchRequest>()
@@ -157,13 +159,30 @@ fun Route.documentRoutes(
                     return@post
                 }
 
-                val topK = request.topK.coerceIn(1, 20)
-                val results = searchService.search(request.query, topK)
+                val topK = request.topK.coerceIn(1, 50)
+
+                // Если обработка отключена — простой поиск
+                if (!rerankService.isProcessingEnabled()) {
+                    val results = searchService.search(request.query, topK)
+                    call.respond(
+                        SearchResponse(
+                            query = request.query,
+                            results = results
+                        )
+                    )
+                    return@post
+                }
+
+                // Обработка включена — расширенный поиск
+                val (candidates, _) = searchService.advancedSearch(request.query, topK)
+                val processedResults = rerankService.process(request.query, candidates)
 
                 call.respond(
                     SearchResponse(
                         query = request.query,
-                        results = results
+                        results = processedResults,
+                        totalCandidates = candidates.size,
+                        filteredCount = candidates.size - processedResults.size
                     )
                 )
             } catch (e: OllamaException) {
@@ -193,5 +212,51 @@ fun Route.documentRoutes(
                 )
             )
         }
+
+        // --- Настройки реранкера ---
+
+        // GET /api/config/rerank - получить текущие настройки
+        get("/config/rerank") {
+            val config = configService.getConfig()
+            call.respond(
+                ConfigResponse(
+                    success = true,
+                    config = config
+                )
+            )
+        }
+
+        // PUT /api/config/rerank - обновить настройки
+        put("/config/rerank") {
+            try {
+                val request = call.receive<ConfigUpdateRequest>()
+                val updatedConfig = configService.updateConfig(request.config)
+                call.respond(
+                    ConfigResponse(
+                        success = true,
+                        config = updatedConfig,
+                        message = "Конфигурация обновлена"
+                    )
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(error = "Ошибка обновления конфигурации: ${e.message}")
+                )
+            }
+        }
+
+        // POST /api/config/rerank/reset - сброс к настройкам по умолчанию
+        post("/config/rerank/reset") {
+            val config = configService.resetConfig()
+            call.respond(
+                ConfigResponse(
+                    success = true,
+                    config = config,
+                    message = "Конфигурация сброшена к значениям по умолчанию"
+                )
+            )
+        }
+
     }
 }
